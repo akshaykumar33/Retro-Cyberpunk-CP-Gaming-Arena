@@ -1,0 +1,6 @@
+severity:
+  - CRITICAL
+  - HIGH
+ignore-unfixed: true
+format: table
+exit-code: 1 # Fail pipeline if vulnerabilities found

@@ -1,0 +1,126 @@
+name: DevSecOps Pipeline
+
+on:
+  push:
+    branches: [ "main" ]
+  pull_request:
+    branches: [ "main" ]
+
+env:
+  IMAGE_NAME: next-arena
+
+jobs:
+  # 1. SECURITY & QUALITY CHECKS
+  security-and-quality:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      # Trivy Filesystem Scan (Static Analysis)
+      - name: Run Trivy vulnerability scanner (FS)
+        uses: aquasecurity/trivy-action@master
+        with:
+          scan-type: 'fs'
+          scan-ref: '.'
+          trivy-config: trivy.yaml
+          ignore-unfixed: true
+          format: 'table'
+          severity: 'CRITICAL,HIGH'
+
+  # 2. BUILD & PUSH DOCKER IMAGE
+  build-and-push:
+    needs: security-and-quality
+    runs-on: ubuntu-latest
+    # Only push on main branch
+    if: github.ref == 'refs/heads/main'
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@v3
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Login to Docker Hub
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKER_USERNAME }}
+          password: ${{ secrets.DOCKER_PASSWORD }}
+
+      - name: Build and push
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          push: true
+          tags: ${{ secrets.DOCKER_USERNAME }}/${{ env.IMAGE_NAME }}:latest,${{ secrets.DOCKER_USERNAME }}/${{ env.IMAGE_NAME }}:${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      # Trivy Image Scan (Container Security)
+      - name: Run Trivy vulnerability scanner (Image)
+        uses: aquasecurity/trivy-action@master
+        with:
+          image-ref: '${{ secrets.DOCKER_USERNAME }}/${{ env.IMAGE_NAME }}:${{ github.sha }}'
+          format: 'table'
+          ignore-unfixed: true
+          severity: 'CRITICAL,HIGH'
+
+  # 3. DEPLOY TO EC2 (K3s)
+  deploy:
+    needs: build-and-push
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main'
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      # Copy K8s manifests to EC2
+      - name: Copy k8s manifests via SCP
+        uses: appleboy/scp-action@master
+        with:
+          host: ${{ secrets.EC2_HOST }}
+          username: ${{ secrets.EC2_USER }}
+          key: ${{ secrets.EC2_SSH_KEY }}
+          source: "k8s/*"
+          target: "/home/${{ secrets.EC2_USER }}/deploy"
+
+      # Apply to K3s
+      - name: Deploy to K3s
+        uses: appleboy/ssh-action@master
+        with:
+          host: ${{ secrets.EC2_HOST }}
+          username: ${{ secrets.EC2_USER }}
+          key: ${{ secrets.EC2_SSH_KEY }}
+          script: |
+            # Update image tag in deployment if needed, or just rely on 'latest' pull policy + restart
+            # Ensure kubectl is aliased or use k3s kubectl
+            export KUBECONFIG=/etc/rancher/k3s/k3s.yaml
+            
+            # Update the image placeholder in the manifest (optional simple sed replacement)
+            # using sed to replace 'your-dockerhub-user' with actual secret username
+            sed -i "s|your-dockerhub-user|${{ secrets.DOCKER_USERNAME }}|g" /home/${{ secrets.EC2_USER }}/deploy/k8s/deployment.yaml
+
+            # Apply Manifests
+            sudo k3s kubectl apply -f /home/${{ secrets.EC2_USER }}/deploy/k8s/secrets.yaml
+            sudo k3s kubectl apply -f /home/${{ secrets.EC2_USER }}/deploy/k8s/deployment.yaml
+            
+            # Force restart to pull new image
+            sudo k3s kubectl rollout restart deployment next-arena-app
+            
+            # Cleanup
+            sudo k3s kubectl get pods
