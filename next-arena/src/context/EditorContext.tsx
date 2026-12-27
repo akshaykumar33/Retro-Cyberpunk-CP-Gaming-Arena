@@ -2,7 +2,7 @@
 
 import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
 
-export type Theme = 'professional' | 'cyberpunk' | 'nature' | 'midnight' | 'synthwave' | 'light';
+export type Theme = 'arcade' | 'professional' | 'cyberpunk' | 'nature' | 'midnight' | 'synthwave' | 'light';
 export type DisplayMode = 'standard' | 'zen';
 
 interface LogEntry {
@@ -33,33 +33,79 @@ interface EditorContextProps {
 
 const EditorContext = createContext<EditorContextProps | undefined>(undefined);
 
-const DEFAULT_CODE_NODE = `// Node.js Runtime
-const http = require('http');
-const server = http.createServer((req, res) => {
-    res.writeHead(200, { 'Content-Type': 'text/plain' });
-    res.end('Hello Node.js!');
-});
-console.log('Server setup complete...');`;
+const DEFAULT_CODE_NODE = `// Finds the shortest way through the maze in the Input data box
+const fs = require('fs');
+const maze = fs.readFileSync(0, 'utf8').trim().split('\\n').map((row) => [...row]);
 
-const DEFAULT_CODE_BROWSER = `// Browser Runtime
-const header = document.querySelector('h1');
-console.log('Header text:', header ? header.innerText : 'Not found');
-alert('Hello from Browser!');`;
+const find = (mark) => {
+  const row = maze.findIndex((cells) => cells.includes(mark));
+  return [row, maze[row].indexOf(mark)];
+};
+
+const start = find('S');
+const goal = String(find('E'));
+const cameFrom = new Map([[String(start), null]]);
+const queue = [start];
+
+// Breadth first: the first time we reach E is the shortest way
+while (queue.length > 0 && !cameFrom.has(goal)) {
+  const [row, col] = queue.shift();
+  for (const [r, c] of [[row + 1, col], [row - 1, col], [row, col + 1], [row, col - 1]]) {
+    const open = maze[r]?.[c] && maze[r][c] !== '#';
+    if (!open || cameFrom.has(String([r, c]))) continue;
+    cameFrom.set(String([r, c]), [row, col]);
+    queue.push([r, c]);
+  }
+}
+
+let steps = 0;
+for (let at = cameFrom.get(goal); at; at = cameFrom.get(String(at))) {
+  steps++;
+  if (String(at) !== String(start)) maze[at[0]][at[1]] = 'o';
+}
+
+console.log(maze.map((row) => row.join('')).join('\\n'));
+console.log(cameFrom.has(goal) ? 'Shortest way: ' + steps + ' steps' : 'No way out');
+console.log('Squares checked: ' + cameFrom.size);`;
+
+const DEFAULT_INPUT = `#####################
+#S  #     #         #
+# # # ### # ##### # #
+# #   #   #     # # #
+# ##### ####### # # #
+#     #         #  E#
+#####################`;
+
+const DEFAULT_CODE_BROWSER = `// Reads this page
+const heading = document.querySelector('h1');
+console.log('Heading:', heading ? heading.innerText : 'not found');`;
 
 export const EditorProvider = ({ children }: { children: ReactNode }) => {
   const [code, setCode] = useState(DEFAULT_CODE_NODE);
-  const [runtime, setRuntime] = useState<'node' | 'browser'>('node');
-  const [input, setInput] = useState('');
+  const [runtime, applyRuntime] = useState<'node' | 'browser'>('node');
+  const setRuntime = (next: 'node' | 'browser') => {
+    applyRuntime(next);
+    // Swap the example, but never code the visitor wrote
+    if (code === DEFAULT_CODE_NODE || code === DEFAULT_CODE_BROWSER) {
+      setCode(next === 'node' ? DEFAULT_CODE_NODE : DEFAULT_CODE_BROWSER);
+    }
+  };
+  const [input, setInput] = useState(DEFAULT_INPUT);
   const [output, setOutput] = useState<LogEntry[]>([]);
-  const [theme, setTheme] = useState<Theme>('professional'); // professional is default
+  const [theme, applyTheme] = useState<Theme>('arcade');
+  const setTheme = (next: Theme) => {
+    applyTheme(next);
+    localStorage.setItem('arena_theme_v2', next);
+  };
   const [mode, setMode] = useState<DisplayMode>('standard');
   const [fontSize, setFontSize] = useState(14);
   const [autoRun, setAutoRun] = useState(false);
 
   // Hydrate from localStorage
   useEffect(() => {
-    const savedTheme = localStorage.getItem('arena_theme') as Theme;
-    if (savedTheme) setTheme(savedTheme);
+    // The first version saved a theme for every visitor, chosen or not, so it uses a new key.
+    const savedTheme = localStorage.getItem('arena_theme_v2') as Theme;
+    if (savedTheme) applyTheme(savedTheme);
     
     const savedCode = localStorage.getItem('arena_code');
     if (savedCode) setCode(savedCode);
@@ -67,7 +113,7 @@ export const EditorProvider = ({ children }: { children: ReactNode }) => {
 
   // Persist
   useEffect(() => {
-    localStorage.setItem('arena_theme', theme);
+    document.documentElement.dataset.theme = theme;
   }, [theme]);
   
   useEffect(() => {

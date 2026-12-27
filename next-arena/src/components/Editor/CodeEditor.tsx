@@ -17,7 +17,27 @@ const CodeEditor = () => {
         if (monaco) {
             // Define custom themes based on our CSS variables if needed
             // For now, mapping to built-in or basic custom
-            if (theme === 'professional') {
+            if (theme === 'arcade') {
+                monaco.editor.defineTheme('arcade', {
+                    base: 'vs',
+                    inherit: true,
+                    rules: [
+                        { token: 'comment', foreground: '4f6b70', fontStyle: 'italic' },
+                        { token: 'keyword', foreground: 'ad0f6c', fontStyle: 'bold' },
+                        { token: 'string', foreground: '00655c' },
+                        { token: 'number', foreground: '9a4300' }
+                    ],
+                    colors: {
+                        'editor.background': '#fbfffe',
+                        'editor.foreground': '#10222b',
+                        'editorCursor.foreground': '#ad0f6c',
+                        'editor.lineHighlightBackground': '#e6f7f4',
+                        'editorLineNumber.foreground': '#54737a',
+                        'editorLineNumber.activeForeground': '#ad0f6c'
+                    }
+                });
+                monaco.editor.setTheme('arcade');
+            } else if (theme === 'professional') {
                 monaco.editor.setTheme('vs-dark'); 
             } else if (theme === 'cyberpunk') {
                 monaco.editor.defineTheme('cyberpunk', {
@@ -63,10 +83,10 @@ const CodeEditor = () => {
         }
     }, [monaco, theme]);
 
-    if (!mounted) return <div className="h-full w-full bg-zinc-900 animate-pulse" />;
+    if (!mounted) return <div className="h-full w-full bg-[var(--bg-secondary)] animate-pulse" />;
 
     return (
-        <div className="h-full w-full overflow-hidden rounded-lg border border-[var(--border-color)] bg-[var(--bg-secondary)] shadow-sm transition-all duration-300">
+        <div className="h-full w-full overflow-hidden bg-[var(--bg-secondary)]">
             <Editor
                 height="100%"
                 language="javascript"

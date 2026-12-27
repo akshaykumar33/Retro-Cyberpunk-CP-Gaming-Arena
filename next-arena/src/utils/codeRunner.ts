@@ -11,7 +11,8 @@ export const runCode = async (code: string, inputData: string): Promise<Executio
         logs.push({
             type,
             message: args.map(arg =>
-                typeof arg === 'object' ? JSON.stringify(arg, null, 2) : String(arg)
+                // JSON turns an Error into {}, which hid every runtime error
+                arg instanceof Error ? String(arg) : typeof arg === 'object' ? JSON.stringify(arg, null, 2) : String(arg)
             ).join(' '),
             timestamp: new Date().toLocaleTimeString()
         });
@@ -79,7 +80,7 @@ export const runCode = async (code: string, inputData: string): Promise<Executio
                     };
                 }
             };
-            return {}; // Return empty object for others to prevent crash
+            throw new Error(`Module "${moduleName}" is not available here. This page supports fs and readline.`);
         };
 
         // Construct the function body
