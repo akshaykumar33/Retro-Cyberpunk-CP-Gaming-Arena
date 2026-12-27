@@ -33,11 +33,48 @@ interface EditorContextProps {
 
 const EditorContext = createContext<EditorContextProps | undefined>(undefined);
 
-const DEFAULT_CODE_NODE = `// Adds the numbers from the Input data box
+const DEFAULT_CODE_NODE = `// Finds the shortest way through the maze in the Input data box
 const fs = require('fs');
-const numbers = fs.readFileSync(0, 'utf8').split(' ').map(Number);
-const total = numbers.reduce((sum, n) => sum + n, 0);
-console.log('Total:', total);`;
+const maze = fs.readFileSync(0, 'utf8').trim().split('\\n').map((row) => [...row]);
+
+const find = (mark) => {
+  const row = maze.findIndex((cells) => cells.includes(mark));
+  return [row, maze[row].indexOf(mark)];
+};
+
+const start = find('S');
+const goal = String(find('E'));
+const cameFrom = new Map([[String(start), null]]);
+const queue = [start];
+
+// Breadth first: the first time we reach E is the shortest way
+while (queue.length > 0 && !cameFrom.has(goal)) {
+  const [row, col] = queue.shift();
+  for (const [r, c] of [[row + 1, col], [row - 1, col], [row, col + 1], [row, col - 1]]) {
+    const open = maze[r]?.[c] && maze[r][c] !== '#';
+    if (!open || cameFrom.has(String([r, c]))) continue;
+    cameFrom.set(String([r, c]), [row, col]);
+    queue.push([r, c]);
+  }
+}
+
+let steps = 0;
+for (let at = cameFrom.get(goal); at; at = cameFrom.get(String(at))) {
+  steps++;
+  if (String(at) !== String(start)) maze[at[0]][at[1]] = 'o';
+}
+
+console.log(maze.map((row) => row.join('')).join('\\n'));
+console.log(cameFrom.has(goal) ? 'Shortest way: ' + steps + ' steps' : 'No way out');
+console.log('Squares checked: ' + cameFrom.size);`;
+
+const DEFAULT_INPUT = `#####################
+#S  #     #         #
+# # # ### # ##### # #
+# #   #   #     # # #
+# ##### ####### # # #
+#     #         #  E#
+#####################`;
 
 const DEFAULT_CODE_BROWSER = `// Reads this page
 const heading = document.querySelector('h1');
@@ -53,7 +90,7 @@ export const EditorProvider = ({ children }: { children: ReactNode }) => {
       setCode(next === 'node' ? DEFAULT_CODE_NODE : DEFAULT_CODE_BROWSER);
     }
   };
-  const [input, setInput] = useState('4 8 15');
+  const [input, setInput] = useState(DEFAULT_INPUT);
   const [output, setOutput] = useState<LogEntry[]>([]);
   const [theme, applyTheme] = useState<Theme>('arcade');
   const setTheme = (next: Theme) => {
