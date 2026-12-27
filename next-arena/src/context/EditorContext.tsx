@@ -2,7 +2,7 @@
 
 import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
 
-export type Theme = 'professional' | 'cyberpunk' | 'nature' | 'midnight' | 'synthwave' | 'light';
+export type Theme = 'arcade' | 'professional' | 'cyberpunk' | 'nature' | 'midnight' | 'synthwave' | 'light';
 export type DisplayMode = 'standard' | 'zen';
 
 interface LogEntry {
@@ -33,33 +33,42 @@ interface EditorContextProps {
 
 const EditorContext = createContext<EditorContextProps | undefined>(undefined);
 
-const DEFAULT_CODE_NODE = `// Node.js Runtime
-const http = require('http');
-const server = http.createServer((req, res) => {
-    res.writeHead(200, { 'Content-Type': 'text/plain' });
-    res.end('Hello Node.js!');
-});
-console.log('Server setup complete...');`;
+const DEFAULT_CODE_NODE = `// Adds the numbers from the Input data box
+const fs = require('fs');
+const numbers = fs.readFileSync(0, 'utf8').split(' ').map(Number);
+const total = numbers.reduce((sum, n) => sum + n, 0);
+console.log('Total:', total);`;
 
-const DEFAULT_CODE_BROWSER = `// Browser Runtime
-const header = document.querySelector('h1');
-console.log('Header text:', header ? header.innerText : 'Not found');
-alert('Hello from Browser!');`;
+const DEFAULT_CODE_BROWSER = `// Reads this page
+const heading = document.querySelector('h1');
+console.log('Heading:', heading ? heading.innerText : 'not found');`;
 
 export const EditorProvider = ({ children }: { children: ReactNode }) => {
   const [code, setCode] = useState(DEFAULT_CODE_NODE);
-  const [runtime, setRuntime] = useState<'node' | 'browser'>('node');
-  const [input, setInput] = useState('');
+  const [runtime, applyRuntime] = useState<'node' | 'browser'>('node');
+  const setRuntime = (next: 'node' | 'browser') => {
+    applyRuntime(next);
+    // Swap the example, but never code the visitor wrote
+    if (code === DEFAULT_CODE_NODE || code === DEFAULT_CODE_BROWSER) {
+      setCode(next === 'node' ? DEFAULT_CODE_NODE : DEFAULT_CODE_BROWSER);
+    }
+  };
+  const [input, setInput] = useState('4 8 15');
   const [output, setOutput] = useState<LogEntry[]>([]);
-  const [theme, setTheme] = useState<Theme>('professional'); // professional is default
+  const [theme, applyTheme] = useState<Theme>('arcade');
+  const setTheme = (next: Theme) => {
+    applyTheme(next);
+    localStorage.setItem('arena_theme_v2', next);
+  };
   const [mode, setMode] = useState<DisplayMode>('standard');
   const [fontSize, setFontSize] = useState(14);
   const [autoRun, setAutoRun] = useState(false);
 
   // Hydrate from localStorage
   useEffect(() => {
-    const savedTheme = localStorage.getItem('arena_theme') as Theme;
-    if (savedTheme) setTheme(savedTheme);
+    // The first version saved a theme for every visitor, chosen or not, so it uses a new key.
+    const savedTheme = localStorage.getItem('arena_theme_v2') as Theme;
+    if (savedTheme) applyTheme(savedTheme);
     
     const savedCode = localStorage.getItem('arena_code');
     if (savedCode) setCode(savedCode);
@@ -67,7 +76,7 @@ export const EditorProvider = ({ children }: { children: ReactNode }) => {
 
   // Persist
   useEffect(() => {
-    localStorage.setItem('arena_theme', theme);
+    document.documentElement.dataset.theme = theme;
   }, [theme]);
   
   useEffect(() => {
